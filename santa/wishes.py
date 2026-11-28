@@ -38,6 +38,11 @@ class BigWishes:
             return any(t == "trip" for t, _ in asked)
         return (topic, what) in asked
 
+    def count(self, name: str | None, topic: str) -> int:
+        """How many different big wishes of this topic the child asked for this call. Pure. For the trip note's
+        example question (persona.TRIP_QUESTIONS), so a second trip does not repeat the first one's."""
+        return sum(t == topic for t, _ in self.kids.get(self._key(name), ChildWishes()).asked)
+
     def advance(self, name: str | None, wish: tuple[str, str, str] | None) -> None:
         """Record that Santa answered this turn's big wish (None: the turn had none)."""
         if wish is not None:

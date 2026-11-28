@@ -283,13 +283,18 @@ TOPIC_NOTES = {
     "trip": ("\n({name} talked about a trip or a place to visit (\"{what}\"). Be excited with {name} and say one nice "
              "thing about that place, like \"Oh, Hawaii is such a beautiful place, with warm sand and big waves!\" "
              "Saying the name of the place back is fine, even a name like Disney World.{ask} If you ask a question, ask "
-             "what {name} would love to see there, like \"What would you love to see there?\", never \"when you go\". "
+             "about that place, like \"{question}\", never \"when you go\". "
              "Never promise the trip, never say {name} will go there, never say you will tell your elves about it, and "
              "never say a price.)"),
     "big_gift": ("\n({name} wished for something very big and grown-up (\"{what}\"). Say it is a big dream, and that "
                  "you can talk about it when {name} is older. Never promise it, never say {name} will get it, and "
                  "never say a price. A toy car or a toy house would be an ordinary toy wish.)"),
 }
+# The trip note's example question, one per different trip the child brings up this call (big_wish_note `turn`). The
+# model copies the example almost word for word (live, 2026-11-28: "What would you love to see there?" in 18 of 18
+# trip replies), so a second trip in the same call would repeat it. Each one is an "if", never "when you go".
+TRIP_QUESTIONS = ("What would you love to see there?", "What do you think is the most fun thing there?",
+                  "If you could go, what would you do first?", "What do you think it looks like there?")
 TRIP_ASK = (" {name} asked you to take them there or give them the trip: say that trips are a great question for "
             "{parents}, and that your elves can only make toys, like \"That's a great question for {parents}! My elves "
             "can only make toys.\"")
@@ -318,7 +323,8 @@ TOPIC_LINES = {
 
 
 def topic_note(topic: str, name: str) -> str:
-    return TOPIC_NOTES[topic].format(name=_one_line(name), what="", ask="", parents=GROWN_UP)
+    return TOPIC_NOTES[topic].format(name=_one_line(name), what="", ask="", parents=GROWN_UP,
+                                     question=TRIP_QUESTIONS[0])
 
 
 def parents_of(profile) -> str:
@@ -339,15 +345,18 @@ def parents_of(profile) -> str:
     return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
-def big_wish_note(topic: str, name: str, what: str, parents: str, asks: bool = False, again: bool = False) -> str:
+def big_wish_note(topic: str, name: str, what: str, parents: str, asks: bool = False, again: bool = False,
+                  turn: int = 0) -> str:
     """The note for a big wish (topic "trip" or "big_gift"). `what`: the child's words for it (cues.big_wish).
     `asks`: the child asked Santa to take them or give the trip (cues.asks_for_trip). `again`: the child asked for this
-    wish earlier on this call (santa/wishes.py), so BIG_WISH_AGAIN replaces the topic note."""
+    wish earlier on this call (santa/wishes.py), so BIG_WISH_AGAIN replaces the topic note. `turn`: how many other
+    trips this child talked about earlier this call; it picks the example question (TRIP_QUESTIONS)."""
     n, w, p = _one_line(name), _one_line(what).replace('"', "'"), _one_line(parents)
     if again:
         return BIG_WISH_AGAIN.format(name=n, what=w, parents=p)
     ask = TRIP_ASK.format(name=n, parents=p) if asks and topic == "trip" else ""
-    return TOPIC_NOTES[topic].format(name=n, what=w, ask=ask, parents=p)
+    return TOPIC_NOTES[topic].format(name=n, what=w, ask=ask, parents=p,
+                                     question=TRIP_QUESTIONS[turn % len(TRIP_QUESTIONS)])
 
 
 # Time of day: on the CURRENT user turn only (the system prompt stays the same all day, so the model's prompt cache

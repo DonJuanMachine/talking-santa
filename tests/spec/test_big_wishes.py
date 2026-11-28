@@ -320,3 +320,35 @@ def test_the_tracker_on_its_own():
     assert not w.again(None, disney)
     w.advance(None, trip)
     assert w.again(None, ("trip", "hawaii", "Hawaii"))                   # after a trip with no place, any trip
+
+
+# -- a second trip in the same call gets a different example question (2026-11-28, Don) ----------------------------
+def _question(turn):
+    return next(q for q in persona.TRIP_QUESTIONS if f'like "{q}"' in turn)
+
+
+def test_each_different_trip_in_a_call_gets_the_next_example_question():
+    s = santa()
+    asked = [_question(say(s, "Emma", t)) for t in ("can we go to hawaii", "I want to go to Disney World",
+                                                     "can we go to Legoland", "I want to go to Paris")]
+    assert asked == list(persona.TRIP_QUESTIONS)                        # no repeat within the list's length
+    assert _question(say(s, "Emma", "can we go to London")) == persona.TRIP_QUESTIONS[0]   # then it wraps around
+
+
+def test_the_example_question_is_per_child_and_per_call():
+    s = santa()
+    say(s, "Emma", "can we go to hawaii")
+    assert _question(say(s, "Leo", "can we go to hawaii")) == persona.TRIP_QUESTIONS[0]
+    assert _question(say(santa(), "Emma", "can we go to hawaii")) == persona.TRIP_QUESTIONS[0]
+
+
+def test_a_big_gift_does_not_move_the_trip_question_on():
+    s = santa()
+    say(s, "Emma", "I want a real car")
+    assert _question(say(s, "Emma", "can we go to hawaii")) == persona.TRIP_QUESTIONS[0]
+
+
+@pytest.mark.parametrize("q", persona.TRIP_QUESTIONS)
+def test_every_example_question_is_an_if_and_passes_every_rule(q):
+    assert "when you go" not in q.lower() and "will" not in q.lower()
+    assert speech.filter_reply(q, child_turn=ASKS).text == q

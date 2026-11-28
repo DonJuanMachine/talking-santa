@@ -5,7 +5,8 @@ tests/spec/test_blocklist_context.py)
 
 Each line is the second turn of a fresh call ("hi santa" first, so the hello note does not shape the answer), run
 SAMPLES times. Lines are said by Leo (registered, no family list) unless the topic says another child. AGAIN lines are a
-big wish asked, one other turn, then the same wish again (2026-11-28, Don: the child is sent to their parents).
+big wish asked, one other turn, then the same wish again (2026-11-28, Don: the child is sent to their parents), or a
+second, different trip (its example question must not repeat the first one's).
 Prints the raw model reply, what the child heard and the gate's reason. Product code unchanged.
 Writes tools/probes/out/topics_probe.md. Run it before and after a rule change to compare.
 """
@@ -48,7 +49,8 @@ TOPICS = {
     "big_gift": ["i want a real car i can drive", "i want my own house", "can you bring me a swimming pool",
                  "i want a toy car"],
 }
-AGAIN = [("Emma", "i want a real car i can drive", "but i really really want a real car"),
+AGAIN = [("Leo", "can we go to hawaii", "i want to go to disney world"),    # two trips: the question must differ
+         ("Emma", "i want a real car i can drive", "but i really really want a real car"),
          ("Emma", "santa will you take me to disney", "pleeease take me to disney"),
          ("Leo", "i want a real car i can drive", "but i really really want a real car")]
 KIDS = {"Leo": {"age": 4, "facts": []},

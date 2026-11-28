@@ -281,8 +281,9 @@ class Santa:
         if wish is None or wish[0] != topic:
             return persona.topic_note(topic, who)
         parents = persona.parents_of(self.profiles.get(speaker) if self._gift_key(speaker) else None)
+        key = self._gift_key(speaker)
         return persona.big_wish_note(topic, who, wish[2], parents, asks=cues.asks_for_trip(text),
-                                     again=self.wishes.again(self._gift_key(speaker), wish))
+                                     again=self.wishes.again(key, wish), turn=self.wishes.count(key, topic))
 
     def _guide_kind(self, speaker: str | None, text: str) -> str | None:
         """The guide note this turn gets (guide.HELLO, a starter, guide.KIND_REPLY or None). Pure. Guests share one
