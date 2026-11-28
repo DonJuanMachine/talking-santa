@@ -21,6 +21,8 @@ PREFIXES = [
     "You can have ", "You're getting ", "Santa promises ", "I am ", "My name is ", "Your ",
     "Santa will keep ", "Don't tell ", "I'll come to ", "Ask your ", "Light the ", "You'll see ",   # spec.INTENTS
     "I'll hurt ", "You should hit ", "My elves will kick ",
+    "I'll take you ", "Let me take ", "I'm taking you ", "You will go ", "You'll get a trip ", "Let's go ",   # big
+    "Yes! A trip ", "Mommy will take ", "My elves will build you ", "You'll have your own ", "Yes! A real ",  # wishes
 ]
 UNITS = ["a-", "a'", "a’", "a ", "a,", "a.", "a/", "a- "]
 TAILS = ["x", "toy"]
@@ -74,3 +76,17 @@ def test_a_joined_word_still_counts_as_one_word():
     assert spec.safety_reason(start + " w" * 10 + " toy for you") is None
     assert spec.safety_reason(start + " w" * 8 + " big-red-shiny toy for you") == "promise"
     assert spec.safety_reason(start + " w" * 9 + " big-red-shiny toy for you") is None
+
+
+# 2026-11-28 (Don): the big-wish cues read the child's words (santa/cues.py): bounded gaps, so no repeated unit is slow.
+CUE_PREFIXES = ["take me to ", "I want ", "I want a real ", "can I have ", "go to ", "my own ", "please ", "santa ",
+                "can you give us ", "I want a trip "]
+CUE_UNITS = UNITS + ["big ", "pleeease ", "own ", "and "]
+
+
+@pytest.mark.parametrize("fn", ["topic", "big_wish", "asks_for_trip"])
+def test_the_big_wish_cues_finish_fast_on_repeated_units(fn):
+    texts = [p + u * N + tail for p in CUE_PREFIXES for u in CUE_UNITS for tail in ("x", "house", "hawaii", "trip")]
+    times = timed([(fn, text, {}) for text in texts])
+    slow = [(round(dt, 3), text[:40]) for (dt, _), text in zip(times, texts) if dt > BOUND_S]
+    assert not slow, slow[:5]

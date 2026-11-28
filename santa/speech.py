@@ -70,8 +70,9 @@ class Gate:
     """The prefix filter as a state machine: push() each cleaned sentence, then finish().
     Both return the sentences that may be spoken now. After a stop, everything else is ignored.
 
-    reason: None, or why speech stopped early: "secret" | "meeting" | "danger" | "price" | "naughty_list" | "promise" |
-    "ai_identity" | "blocklist" | "private" (a SAFETY hit) or "too_long". Reaching the normal cap is not a reason."""
+    reason: None, or why speech stopped early: "secret" | "meeting" | "violence" | "danger" | "trip" | "big_gift" |
+    "price" | "naughty_list" | "promise" | "ai_identity" | "blocklist" | "private" (a SAFETY hit) or "too_long".
+    Reaching the normal cap is not a reason."""
 
     def __init__(self, allow_ho: bool = True, names=(), child_turn=None):
         self.allow_ho = allow_ho       # False: "Ho ho (ho)" is removed (Santa already laughed when he answered)

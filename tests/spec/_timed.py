@@ -19,9 +19,10 @@ _CHILD = r"""
 import json, sys, time
 sys.path.insert(0, sys.argv[1])
 sys.dont_write_bytecode = True
-from santa import spec, speech
+from santa import cues, spec, speech
 FUNCS = {"safety_reason": spec.safety_reason, "strip_ho": spec.strip_ho, "is_gift_turn": speech.is_gift_turn,
-         "looks_like_santa_claim": spec.looks_like_santa_claim}
+         "looks_like_santa_claim": spec.looks_like_santa_claim, "topic": cues.topic, "big_wish": cues.big_wish,
+         "asks_for_trip": cues.asks_for_trip}
 for i, (fn, text, kw) in enumerate(json.loads(sys.stdin.read())):
     print(json.dumps({"start": i}), flush=True)
     t0 = time.perf_counter()

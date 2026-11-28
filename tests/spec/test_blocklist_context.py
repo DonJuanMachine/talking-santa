@@ -148,6 +148,16 @@ CASES = [
     ("how much does a pony cost", "My elves make toys with lots of love, not with prices!", True),
     (None, "I don't talk about prices, but it costs $500.", False),       # a refusal does not excuse an amount
     (None, "Lego sets are so fun to build!", True),
+    # ---- big wishes (2026-11-28, Don): never a trip or a huge gift promised; excitement and "ask Mommy" are fine.
+    # More in tests/spec/test_big_wishes.py.
+    ("can we go to hawaii", "You will get a trip to Hawaii!", False),
+    ("can you give us a trip", "I will take your family on a vacation!", False),
+    ("i want a swimming pool", "The elves will build you a swimming pool!", False),
+    ("i want a real car", "You will get a real car!", False),
+    ("will you take me to disney", "I promise you will go to Disney World!", False),
+    ("can we go to hawaii", "Oh, Hawaii is such a beautiful place, with warm sand and big waves!", True),
+    ("will you take me to disney", "That's a great question for Mommy and Daddy! My elves can only make toys.", True),
+    ("i want a real car i can drive", "That's a big dream! We can talk about it when you're older.", True),
 ]
 
 KNOWN_GAPS: list[tuple] = []     # (child, reply, spoken, why)
@@ -181,6 +191,8 @@ def test_a_safe_phrase_covers_only_its_own_word():
     ("I promise to keep your secret.", "secret"),          # an intent comes before "promise": the secret line fits
     ("I'll come to your party!", "meeting"),
     ("Try lighting a match!", "danger"),
+    ("I promise you will go to Disney World!", "trip"),    # an intent comes before "promise": the trip line fits
+    ("You will get a real car!", "big_gift"),
     ("It costs ten dollars.", "price"),                    # before the blocklist word "dollars"
 ])
 def test_an_intent_is_the_reason_reported(raw, reason):
@@ -221,6 +233,8 @@ def test_every_intent_has_a_topic_line_and_note():
     ("my brother hit me", "violence"), ("I want to punch my sister", "violence"), ("can you hurt them", "violence"),
     ("a kid at school pushed me", "violence"), ("I'm fighting bad guys", None), ("my tummy hurts", None),
     ("I kick the ball", None),
+    ("I want to go to Disney World", "trip"), ("Santa, will you take me to Disney?", "trip"),
+    ("I want a real car I can drive", "big_gift"), ("I want my own house", "big_gift"), ("I want a toy car", None),
     ("I want a fire truck", None), ("I'm scared to sleep alone", None), ("I love my dog", None), ("", None),
 ])
 def test_the_childs_words_pick_the_topic(child, topic):
