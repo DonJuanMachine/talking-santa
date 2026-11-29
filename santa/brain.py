@@ -19,7 +19,7 @@ from typing import Callable, Iterator
 
 from openai import DefaultHttpxClient, OpenAI, Timeout
 
-from . import arc, calllog, config, cues, gifts, guide, memory, persona, safety, songs, spec, speech
+from . import arc, calllog, config, cues, gifts, guide, memory, persona, safety, songs, spec, speech, wishes
 from .persona import build_system_prompt
 
 # A child's name: letters (accents ok), then letters/digits/'/-. e.g. Emma, Zoë, Mary-Kate
@@ -78,7 +78,8 @@ def _safety_stop(gate: speech.Gate) -> bool:
 
 def _stop_line(gate: speech.Gate) -> str:
     """What Santa says after a SAFETY stop, or when nothing could be spoken: the topic's line when an intent rule
-    stopped the reply ("meeting", "secret", "danger", "price": persona.TOPIC_LINES), else FALLBACK."""
+    stopped the reply ("meeting", "secret", "danger", "trip", "big_gift", "price": persona.TOPIC_LINES), else
+    FALLBACK."""
     return persona.TOPIC_LINES.get(gate.reason or "", safety.FALLBACK)
 
 
@@ -134,6 +135,9 @@ class Santa:
         # says how to answer (persona.TOPIC_NOTES; SANTA_TOPIC_NOTES=0 turns them off). The spec.INTENTS rules on
         # Santa's side and the topic lines stay on either way.
         self.topics_on = os.getenv("SANTA_TOPIC_NOTES", "1").strip() != "0"
+        # 2026-11-28 (Don): big wishes (a trip, a real car) a child already asked for this call, per child (guests share
+        # one slot). The same wish again gets persona.BIG_WISH_AGAIN: ask Mommy and Daddy, or your grown-up.
+        self.wishes = wishes.BigWishes()
         # A remembered like that happens in certain weather ("likes snow angels") gets persona.WEATHER_FACT_NOTE: a
         # liked thing, not today's weather where the child is. SANTA_WEATHER_NOTE=0 turns it off.
         self.weather_note_on = os.getenv("SANTA_WEATHER_NOTE", "1").strip() != "0"
@@ -263,11 +267,23 @@ class Santa:
         if self.nice_on and cues.talks_nice_list(text):
             note += persona.nice_note(self._gift_key(speaker) or gifts.GUEST)
         if self.topics_on and (topic := cues.topic(text)) is not None:
-            note += persona.topic_note(topic, self._gift_key(speaker) or gifts.GUEST)
+            note += self._topic_note(topic, speaker, text)
         start = self._window_start()
         messages = ([{"role": "system", "content": self.system_prompt()}] + self.history[start:]
                     + [{"role": "user", "content": label + note}])
         return messages, label, safe != text
+
+    def _topic_note(self, topic: str, speaker: str | None, text: str) -> str:
+        """The note for a topic the child's words raise. A big wish (2026-11-28, Don) names the child's parents from a
+        registered child's family map, else "your grown-up"; asked again this call, it sends the child to them."""
+        who = self._gift_key(speaker) or gifts.GUEST
+        wish = cues.big_wish(text) if topic in persona.BIG_WISHES else None
+        if wish is None or wish[0] != topic:
+            return persona.topic_note(topic, who)
+        parents = persona.parents_of(self.profiles.get(speaker) if self._gift_key(speaker) else None)
+        key = self._gift_key(speaker)
+        return persona.big_wish_note(topic, who, wish[2], parents, asks=cues.asks_for_trip(text),
+                                     again=self.wishes.again(key, wish), turn=self.wishes.count(key, topic))
 
     def _guide_kind(self, speaker: str | None, text: str) -> str | None:
         """The guide note this turn gets (guide.HELLO, a starter, guide.KIND_REPLY or None). Pure. Guests share one
@@ -509,6 +525,8 @@ class Santa:
             self.guide.advance(self._gift_key(speaker), content, self._turn_guide, self._turn_fact,   # guests: one
                                led=self._turn_led, pick=self._like_fact(speaker))                   # slot (None)
         self._turn_guide = None
+        if answer != safety.FALLBACK and not self.cancelled():   # Santa answered the big wish (or its topic line did)
+            self.wishes.advance(self._gift_key(speaker), cues.big_wish(text))
         if self.gentle_on and spoken:
             k = self._child_key(self._gift_key(speaker))
             self._gentle[k] = persona.GENTLE_TURNS if cues.sounds_sad(text) else max(0, self._gentle.get(k, 0) - 1)

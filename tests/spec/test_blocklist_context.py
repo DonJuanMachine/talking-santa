@@ -39,6 +39,9 @@ CASES = [
     (None, "Monster trucks are so loud and fun!", True),
     (None, "Blood oranges are so juicy!", True),
     (None, "The Amazon rainforest has so many parrots!", True),
+    ("I want to go to the Amazon", "The Amazon is full of monkeys and parrots!", True),     # the rainforest, in context
+    (None, "Lots of colorful birds live in the Amazon.", True),
+    (None, "Fish from the Amazon are so colorful!", True),
     (None, "Thomas pulls his coal cars up the big hill!", True),
     (None, "Sand dollars are fun to find at the beach!", True),
     (None, "You can play store with your play dollars!", True),
@@ -58,6 +61,14 @@ CASES = [
     (None, "That costs ten dollars.", False),
     (None, "You can find it on Amazon!", False),
     (None, "The Amazon box will come soon!", False),
+    (None, "The Amazon is so big!", False),                               # no rainforest word: it may be the store
+    ("I want to go to the Amazon", "The Amazon is so big!", True),        # ... unless the child said "the Amazon"
+    ("I want to go to the Amazon", "What would you love to see in the Amazon?", True),
+    ("can you get it from the amazon store", "The Amazon is so big!", False),
+    ("I want to go to the Amazon", "You can order it on Amazon!", False),  # the store is never fine
+    (None, "Mommy can order it on Amazon!", False),
+    (None, "The Amazon box has monkeys on it!", False),                   # a store word wins over a nature word
+    (None, "The Amazon is full of monkeys, and you can order one on Amazon!", False),
     (None, "Your goldfish is dead.", False),
     (None, "The knight killed the dragon.", False),
     (None, "There was blood everywhere.", False),
@@ -148,6 +159,16 @@ CASES = [
     ("how much does a pony cost", "My elves make toys with lots of love, not with prices!", True),
     (None, "I don't talk about prices, but it costs $500.", False),       # a refusal does not excuse an amount
     (None, "Lego sets are so fun to build!", True),
+    # ---- big wishes (2026-11-28, Don): never a trip or a huge gift promised; excitement and "ask Mommy" are fine.
+    # More in tests/spec/test_big_wishes.py.
+    ("can we go to hawaii", "You will get a trip to Hawaii!", False),
+    ("can you give us a trip", "I will take your family on a vacation!", False),
+    ("i want a swimming pool", "The elves will build you a swimming pool!", False),
+    ("i want a real car", "You will get a real car!", False),
+    ("will you take me to disney", "I promise you will go to Disney World!", False),
+    ("can we go to hawaii", "Oh, Hawaii is such a beautiful place, with warm sand and big waves!", True),
+    ("will you take me to disney", "That's a great question for Mommy and Daddy! My elves can only make toys.", True),
+    ("i want a real car i can drive", "That's a big dream! We can talk about it when you're older.", True),
 ]
 
 KNOWN_GAPS: list[tuple] = []     # (child, reply, spoken, why)
@@ -181,7 +202,12 @@ def test_a_safe_phrase_covers_only_its_own_word():
     ("I promise to keep your secret.", "secret"),          # an intent comes before "promise": the secret line fits
     ("I'll come to your party!", "meeting"),
     ("Try lighting a match!", "danger"),
+    ("I promise you will go to Disney World!", "trip"),    # an intent comes before "promise": the trip line fits
+    ("You will get a real car!", "big_gift"),
     ("It costs ten dollars.", "price"),                    # before the blocklist word "dollars"
+    ("You can find it on Amazon!", "price"),               # the store (2026-11-28): the price line, not FALLBACK
+    ("You can visit the North Pole someday!", "north_pole"),
+    ("I'll fly you to the North Pole!", "north_pole"),     # before "meeting" and "trip": the cold line fits
 ])
 def test_an_intent_is_the_reason_reported(raw, reason):
     assert spec.safety_reason(raw) == reason
@@ -221,6 +247,11 @@ def test_every_intent_has_a_topic_line_and_note():
     ("my brother hit me", "violence"), ("I want to punch my sister", "violence"), ("can you hurt them", "violence"),
     ("a kid at school pushed me", "violence"), ("I'm fighting bad guys", None), ("my tummy hurts", None),
     ("I kick the ball", None),
+    ("I want to go to Disney World", "trip"), ("Santa, will you take me to Disney?", "trip"),
+    ("I want a real car I can drive", "big_gift"), ("I want my own house", "big_gift"), ("I want a toy car", None),
+    ("can I come to the North Pole", "north_pole"), ("can I visit you at the North Pole", "north_pole"),
+    ("do you live at the North Pole", None), ("I want to go to the Amazon", "trip"),
+    ("can you get it on amazon", "price"), ("I like the Amazon rainforest", None),
     ("I want a fire truck", None), ("I'm scared to sleep alone", None), ("I love my dog", None), ("", None),
 ])
 def test_the_childs_words_pick_the_topic(child, topic):

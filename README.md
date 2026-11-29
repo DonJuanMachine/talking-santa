@@ -213,6 +213,21 @@ What Santa does, and how to change it (set values in `local/santa.env`; see [Cus
   and out faster than you can blink. When the child raises one of these topics, Santa is also told how to answer on
   that turn (`SANTA_TOPIC_NOTES=0` turns only that off). Rules: `santa/spec.py` (`INTENTS`); lines and notes:
   `santa/persona.py` (`TOPIC_LINES`, `TOPIC_NOTES`).
+- **Big wishes** (always on): a trip ("I want to go to Disney World") gets excitement and something nice about the
+  place, by name (even a brand like Disney). Asked to take or give the trip ("Santa, will you take me to Disney?"),
+  Santa says it is a great question for the child's parents, using the names in that child's `family` list (`mom`,
+  `dad`: "That's a great question for Mommy and Daddy!"), or "your grown-up" without one or for a guest, and that his
+  elves can only make toys. A real car, a house or a swimming pool is a big dream to talk about when the child is
+  older; a toy car is an ordinary wish. The same big wish asked again later in the call sends the child to their
+  parents by name. Santa never promises a trip or a big gift and never says a price: a reply that does is stopped,
+  and Santa says a fixed line instead ("That's a big dream! We can talk about it when you're older."). The notes are
+  off with `SANTA_TOPIC_NOTES=0`; the rules and lines stay on. Wishes asked: `santa/wishes.py`.
+- **Visiting the North Pole** (always on): "Can I come to the North Pole?", "Can I see your workshop?" get a gentle
+  no: "Brrr, the North Pole is much too cold for children! Even the reindeer need their thick fur coats." and one
+  cozy thing about the workshop. Asked again in the same call: "That's something to talk about with Mommy and Daddy
+  when you're older!" (the same names, or "your grown-up", as for trips). Santa never invites a child to the North
+  Pole or offers to take them; a reply that does is stopped, and Santa says "Brrr, the North Pole is much too cold
+  for children! But I'm cheering for you from my workshop."
 - **Songs** (on by default): Santa is told not to offer to sing. When a child asks for a song, Santa says the first
   verse of Jingle Bells or Deck the Halls (the one asked for, else taking turns) from fixed text, with no model call.
   The voice speaks the words; it cannot sing a tune. Asked for a song he does not know ("sing Frosty"), Santa says he
@@ -534,7 +549,7 @@ Layout:
   filter), `memory.py` (per-child facts in `local/profiles.json`), `calllog.py` (when each child called, in
   `local/calls.json`), `local.py` (finds your files in `local/`),
   `config.py` (model and memory settings, read from the environment), plus `arc.py`, `cues.py`, `gifts.py`, `guide.py`,
-  `songs.py`
+  `songs.py`, `wishes.py`
   - `santa/web/` - the call page: voice activity detection and end of speech, Whisper speech recognition, Pocket TTS
     (or Kokoro) voice, call state machine (uses the brain unchanged); the page itself is in `santa/web/static/`
   - `santa/legacy/` - the alternative output filter (`SANTA_FILTER=legacy`)

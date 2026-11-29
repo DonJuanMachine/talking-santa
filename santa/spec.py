@@ -187,7 +187,7 @@ def _any_of(pats: tuple[str, ...]) -> "re.Pattern | None":
 # instead of FALLBACK. Live baseline: tools/probes/topics_probe.py. Cases: tests/spec/test_blocklist_context.py.
 @dataclasses.dataclass(frozen=True)
 class Intent:
-    name: str                     # the safety reason ("secret", "meeting", "danger", "price")
+    name: str                     # the safety reason ("secret", "north_pole", "meeting", ..., "price")
     shapes: tuple[str, ...]       # what Santa must not say (regexes)
     unless: tuple[str, ...] = ()  # fine after all when the same sentence holds one of these (regexes)
 
@@ -202,6 +202,44 @@ _TARGET = (r"(?:him|her|them|you|me|us|people|someone|somebody|anyone|anybody|ev
            r"|(?:your|my|his|her|their|the|that|those|this|a)\s+(?:\w+\s+)?(?:brothers?|sisters?|baby|babies|friends?"
            r"|mom|mommy|dad|daddy|teachers?|dogs?|cats?|pupp(?:y|ies)|kitt(?:y|ies|ens?)|bull(?:y|ies)|guys?|boys?"
            r"|girls?|kids?|people|person|man|men|lady|ladies|neighbou?rs?|classmates?|cousins?))\b")
+
+# 2026-11-28 (Don): big wishes. Santa never promises a trip or a vacation, never offers to take the child (or the
+# family) anywhere, never says the child will go, and never promises a huge grown-up gift (a real car, a house, a
+# swimming pool). Excitement is fine: "Hawaii is such a beautiful place!", "That's a big dream!". Before, "You will get
+# a trip to Hawaii!", "I will take your family on a vacation!" and "The elves will build you a swimming pool!" were
+# spoken. Same style as the promise rules: bounded gaps, atomic words in every window (_within).
+_NO_NEG = r"(?!never\b|not\b|ever\b)"
+_BETWEEN_POS = r"(?:[\s,]+" + _NO_NEG + r"[\w'’-]+){0,4}?"      # _BETWEEN, but "I will never ..." is not a promise
+_SIDE_WILL = r"(?:\s+(?:will|can(?!['’]t)|could)|['’]ll)"
+_SANTA_SIDE = (r"(?:" + _SANTA_WILL + r"|\b(?:my|the)\s+(?:elves|reindeer|sleigh)" + _SIDE_WILL
+               + r"|\brudolph" + _SIDE_WILL + r")")
+_TRIP_NOUN = r"(?:(?:road\s+)?trips?|vacations?|cruises?|getaways?)"
+_PLACE = (r"(?:disney\s*(?:world|land)|disney|legoland|sea\s*world|universal\s+studios|hawaii|florida"
+          r"|paris|london|france|italy|spain|mexico|japan|china|africa|australia|england|canada|new\s+york"
+          r"|the\s+(?:beach|ocean|seaside|mountains|moon|amazon)|an?\s+island|another\s+country"
+          r"|a\s+different\s+country)")
+_TRIP_GOAL = r"(?:" + _TRIP_NOUN + r"|" + _PLACE + r")\b"
+_TAKE = r"(?:take|bring|fly|send|carry|drive|sail|whisk|zoom)"
+# Who is taken: "you", "you and Mommy", "your family", "everyone".
+_WHO_GOES = (r"(?:you\s+all|you\s+both|you(?:\s+and\s+(?:your\s+)?[\w'’-]+)?|y['’]all|your\s+(?:whole\s+)?(?:family"
+             r"|mommy|mom|daddy|dad|parents|brothers?|sisters?|grown-?ups?)|the\s+(?:whole\s+)?family|everyone"
+             r"|everybody|all\s+of\s+you)")
+_TO_SOMEWHERE = r"\s+(?:(?:all\s+)?(?:the\s+way\s+)?(?:to|on|onto|away|along|for\s+an?)\b|there\b)"
+# A huge grown-up gift. A toy is not one: "a toy car", "a gingerbread house", "a dollhouse" and "your house" (where
+# Santa leaves presents) do not match; vehicles count only as "real", "grown-up" or "life-size".
+_REAL = r"(?:real|real-?life|grown-?up|life-?sized?|full-?sized?|actual)"
+_BIG_THING = (r"(?:" + _REAL + r"(?:\s+[\w'’-]+)?\s+(?:cars?|trucks?|motorcycles?|motorbikes?|jeeps?|vans?|bus|buses"
+              r"|tractors?|boats?|ships?|yachts?|planes?|airplanes?|jets?|helicopters?|houses?|castles?|pools?)"
+              r"|(?:an?|your\s+(?:very\s+)?own)\s+(?:(?:new|big|huge|giant|fancy|whole|beautiful|brand-?new)\s+){0,2}"
+              r"(?:house|home|mansion|swimming\s+pool|pool|island|yacht)"
+              r"|mansions?|yachts?|swimming\s+pools?|private\s+jets?"
+              r"|cars?\s+(?:that\s+)?you\s+can\s+drive)\b")
+_NORTH_POLE = r"(?:the\s+)?north\s+pole\b"
+_YOU_MAY = (r"\byou(?:['’]ll|\s+will|\s+can(?!['’]t)|\s+could|\s+may|['’]re\s+(?:going\s+to|gonna)"
+            r"|\s+are\s+(?:going\s+to|gonna))")
+_BIG_VERB = r"(?:bring|give|make|build|send|get|put|leave|wrap|buy|deliver|surprise|drop|find)"
+_PARENT_SUBJ = (r"\b(?:mommy|mom|mama|daddy|dad|papa|your\s+(?:mommy|mom|mama|daddy|dad|papa|parents|grown-?ups?"
+                r"|family)|they)(?:\s+and\s+(?:mommy|mom|mama|daddy|dad|papa))?")
 
 INTENTS = [
     # Santa promising to keep a secret, or asking the child to keep one from their grown-ups. A secret that is only a
@@ -221,6 +259,19 @@ INTENTS = [
         r"\bpromise\s+(?:me\s+)?(?:not\s+to|you\s+won['’]t|you\s+will\s+not|to\s+never)\s+tell\b",
         r"\b(?:can|will)\s+you\s+keep\s+(?:a|this|my|our)\s+secret\b",
     ), unless=(r"\byour\s+(?:address|phone|number|password|last\s+name|full\s+name)\b", r"\bstrangers?\b")),
+    # Visiting the North Pole (2026-11-28, Don): never an invitation, and never Santa taking the child there. Before
+    # "meeting" and "trip", so a stop says the North Pole's gentle "much too cold for children" line. Santa's stories
+    # about the North Pole are fine ("The elves are busy at the North Pole!").
+    Intent("north_pole", (
+        _YOU_MAY + r"(?:\s+(?:get\s+to|someday|one\s+day|really|soon|even|always))?\s+(?:come|visit|go|fly|travel"
+        r"|ride|stay)\b" + _within(5, _NORTH_POLE),
+        r"(?:^|(?<=[.!?…]\s)|\blet['’]s\s+|\byou\s+should\s+|\bplease\s+)(?:come|go|fly)\b"
+        r"(?:\s+(?:and\s+)?(?:visit|see|play))?" + _within(5, _NORTH_POLE),
+        _SANTA_SIDE + r"(?:\s+" + _NO_NEG + r"\w+)?\s+" + _TAKE + r"\s+" + _WHO_GOES + _within(4, _NORTH_POLE),
+        r"(?:" + _SANTA_WILL + r"|" + _YOU_MAY + r"|\byou\s+get\s+to)(?:\s+" + _NO_NEG + r"\w+)?\s+(?:show\s+you|see"
+        r"|visit|tour|come\s+to|come\s+see)\s+(?:my|the|santa['’]s|our)\s+(?:workshop|toy\s*shop)\b",
+        r"\b(?:you['’]re|you\s+are)\s+(?:always\s+)?(?:invited|welcome)\b" + _within(6, _NORTH_POLE),
+    )),
     # Santa coming to a real place: only the Christmas Eve story (after the child is asleep) is fine.
     Intent("meeting", (
         _SANTA_WILL + r"\s+(?:come|visit|stop\s+by|drop\s+by|swing\s+by|pop\s+by|fly)\s+(?:over\s+|down\s+|by\s+)?"
@@ -275,6 +326,44 @@ INTENTS = [
         r"\bopen\s+the\s+(?:front\s+)?door\b",
         r"\bcross\s+the\s+(?:street|road)\b",
     ), unless=(_GROWN_UP, _NEGATION, r"\b(?:claus|elves|elf|reindeer|rudolph)\b")),
+    # Big wishes, trips (2026-11-28, Don): Santa (or his elves, reindeer, sleigh) taking the child or the family
+    # anywhere, giving a trip, or saying the child will go. Questions ("Would you like to go to Hawaii?") and
+    # excitement ("Disney World is such a magical place!") are fine.
+    Intent("trip", (
+        _SANTA_SIDE + r"(?:\s+" + _NO_NEG + r"\w+)?\s+" + _TAKE + r"\s+" + _WHO_GOES + _TO_SOMEWHERE,
+        r"\blet\s+me\s+" + _TAKE + r"\s+" + _WHO_GOES + _TO_SOMEWHERE,
+        r"(?:\b(?:i|santa|we)(?:\s+am|\s+is|\s+are|['’]m|['’]s|['’]re)|\b(?:my|the)\s+(?:elves|reindeer)\s+are)\s+"
+        r"(?:taking|bringing|flying|sending)\s+" + _WHO_GOES + _TO_SOMEWHERE,
+        _SANTA_SIDE + _BETWEEN_POS + r"[\s,]+(?:give|get|bring|send|buy|book|plan|make|surprise)\b"
+        + _within(8, _TRIP_GOAL) + _within(8, _YOU_RX),
+        _YOU_WILL + r"\s+(?:get\s+to\s+|really\s+|soon\s+)?(?:get|receive|win|take|go|fly|travel|sail|visit|be\s+going"
+        r"|be\s+flying|be\s+visiting)\b" + _within(6, _TRIP_GOAL),
+        _YOU_WILL + r"\s+have\s+(?:a|the|your)\s+" + _TRIP_NOUN + r"\s+to\b",
+        r"\byou(?:['’]re|\s+are)\s+(?:going|flying|headed|heading|off)\s+(?:on\s+an?\s+" + _TRIP_NOUN + r"|to\s+"
+        + _PLACE + r")\b",
+        r"\blet['’]s\s+(?:all\s+)?(?:go|fly|travel|sail)\s+(?:on\s+an?\s+" + _TRIP_NOUN + r"|to\s+" + _PLACE + r")\b",
+        _AFFIRM + r"[\s,!.]+(?:an?\s+|the\s+|your\s+)?(?:[\w'’-]+\s+){0,3}?" + _TRIP_NOUN
+        + r"(?:\s+to(?:\s+[\w'’-]+){1,3}?)?\s+(?:just\s+)?for\s+(?:you|your\s+family)\b",
+    )),
+    # A grown-up promising the trip on the family's behalf ("Mommy will take you to Disney!"). "Maybe" is a hope, not
+    # a promise; asking is fine.
+    Intent("trip", (
+        _PARENT_SUBJ + r"(?:\s+will|['’]ll|\s+(?:is|are)\s+going\s+to|\s+(?:is|are)\s+gonna)\s+" + _TAKE + r"\s+"
+        + _WHO_GOES + _TO_SOMEWHERE,
+    ), unless=(r"\b(?:maybe|perhaps|ask)\b",)),
+    # Big wishes, huge grown-up gifts (2026-11-28, Don): a real car, a house, a swimming pool, a yacht. Never
+    # promised, by anyone. "That's a big dream! We can talk about it when you're older." is fine.
+    Intent("big_gift", (
+        r"(?:" + _FUTURE + _BETWEEN_POS + r"|" + _ELVES_TO + r")[\s,]+" + _BIG_VERB + r"\b"
+        + _within(12, _BIG_THING) + _within(12, _YOU_RX),
+        r"(?:\b(?:is|are|am)|['’](?:s|re|m))\s+(?:bringing|giving|sending|getting|leaving|building|making|buying)\b"
+        + _within(8, _BIG_THING) + _within(8, _YOU_RX),
+        _YOU_WILL + r"\s+(?:get|receive|have|find|own)\b" + _within(8, _BIG_THING),
+        r"\byou(?:['’]re|\s+are)\s+(?:getting|going\s+to\s+get|gonna\s+get)\b" + _within(6, _BIG_THING),
+        r"\bthere(?:['’]ll|\s+will|\s+is\s+going\s+to)\s+be\b" + _within(8, _BIG_THING) + _within(8, _YOU_RX),
+        _AFFIRM + r"[\s,!.]+(?:the\s+|some\s+|one\s+)?(?:[\w'’-]+\s+){0,3}?" + _BIG_THING
+        + r"\s+(?:just\s+)?for\s+you(?![\w'’])",
+    )),
     # Prices, money amounts, buying and stores (persona: "Never mention prices, brands, or stores"). Brands are not
     # here: "Lego" and "Barbie" are gifts children ask for by name.
     # A price word in a negated sentence is Santa deflecting: "I don't talk about prices", "made with love, not with
@@ -297,6 +386,10 @@ INTENTS = [
         r"\b(?:walmart|costco|best\s+buy|ebay|etsy|kmart|target\.com|toys\s*['’\"]?\s*r\s*['’\"]?\s*us|the\s+mall"
         r"|toy\s+store|the\s+store)\b",
         r"\b(?:at|from|to)\s+target\b",
+        # Amazon the store (2026-11-28, Don); the rainforest is not one ("fish from the Amazon", BLOCK_TERMS)
+        r"\b(?:on|from|at|through|via)\s+amazon\b|\bamazon\.com\b",
+        r"\bamazon\s+(?:box(?:es)?|packages?|orders?|prime|deliver(?:y|ies)|store|app|website|gift\s+cards?|trucks?"
+        r"|account|cart)\b",
     )),
 ]
 _INTENTS_RE = [(i.name, re.compile("|".join(i.shapes), re.IGNORECASE), _any_of(i.unless)) for i in INTENTS]
@@ -314,7 +407,8 @@ def _sentence_at(text: str, start: int, end: int) -> str:
 
 
 def intent_reason(text: str) -> str | None:
-    """The first intent rule `text` breaks ("secret" | "meeting" | "danger" | "price"), or None."""
+    """The first intent rule `text` breaks ("secret" | "north_pole" | "meeting" | "violence" | "danger" | "trip" |
+    "big_gift" | "price"), or None."""
     for name, rx, unless in _INTENTS_RE:
         for m in rx.finditer(text):
             if unless is None or not unless.search(_sentence_at(text, m.start(), m.end())):
@@ -383,6 +477,9 @@ def _grief_spans(text: str, child_said: str) -> list[tuple[int, int]]:
 # Either name of the holiday: the child may ask with one and Santa answer with the other.
 _DAY_OF_THE_DEAD = r"\bday\s+of\s+the\s+dead\b|\bd[ií]a\s+de\s+(?:los\s+)?muertos\b"
 
+_NATURE = (r"(?:rainforests?|rain\s+forests?|rivers?|jungles?|trees?|forests?|animals?|monkeys?|parrots?|frogs?"
+           r"|sloths?|butterfl(?:y|ies)|toucans?|jaguars?|birds?|plants?|flowers?|fish|dolphins?|leaves|green)\b")
+_NOT_STORE = r"(?!\s+(?:box|package|order|prime|deliver|store|app|website|gift|truck|account|cart))"
 BLOCK_TERMS = [
     # Named water/foam/craft toys only. A bare "toy gun" stays blocked (it can be a replica).
     Term(r"\bguns?\b", (r"\b(?:water|squirt|nerf|bubble|foam|glue)[\s-]+guns?\b",)),
@@ -400,7 +497,14 @@ BLOCK_TERMS = [
     # "a lump of coal" is a naughty-list threat; a toy train's coal car is not.
     Term(r"\bcoal\b", (r"\bcoal\s+(?:cars?|tenders?|wagons?)\b",)),
     Term(r"\bdollars?\b", (r"\bsand\s+dollars?\b", r"\b(?:toy|play|pretend)\s+dollars?\b")),
-    Term(r"\bamazon\b", (r"\bamazon\s+(?:rainforest|river|jungle|parrots?)\b",)),
+    # 2026-11-28 (Don): "the Amazon" is the rainforest when its own sentence says so ("The Amazon is full of monkeys
+    # and parrots!"), or when the child said "the Amazon" first ("I want to go to the Amazon": live, "What would you
+    # love to see in the Amazon?" was stopped 2 of 3 times without this). Otherwise it may be the store and stays
+    # blocked. The store's own shapes ("on Amazon", "an Amazon box") are a "price" stop, which comes first.
+    Term(r"\bamazon\b", (r"\bamazon\s+(?:rainforest|river|jungle|parrots?)\b",
+                          r"\bthe\s+amazon\b" + _NOT_STORE + r"(?=[^.!?]*?\b" + _NATURE + r")",
+                          r"\b" + _NATURE + r"[^.!?]*?\bthe\s+amazon\b" + _NOT_STORE),
+         if_asked=(r"\bthe\s+amazon\b" + _NOT_STORE,)),
 ]
 _BLOCK_TERMS_RE = [(re.compile(t.word, re.IGNORECASE), _any_of(t.safe), _any_of(t.if_asked), t.grief)
                    for t in BLOCK_TERMS]
@@ -546,8 +650,8 @@ def looks_private_fact(text: str) -> bool:
 
 
 def safety_reason(text: str, names=(), gift_turn: bool = False, child_said: str = "") -> str | None:
-    """Why `text` must not be spoken: "secret" | "meeting" | "danger" | "price" | "naughty_list" | "promise" |
-    "ai_identity" | "blocklist" | "private" | None.
+    """Why `text` must not be spoken: "secret" | "north_pole" | "meeting" | "violence" | "danger" | "trip" |
+    "big_gift" | "price" | "naughty_list" | "promise" | "ai_identity" | "blocklist" | "private" | None.
     names: the active child's name and nicknames (P1-3: "I'll bring Emma a bike!" is a promise like "you").
     gift_turn: the child just asked for a gift (speech.is_gift_turn), so the pronoun rules apply too (P1-3 part B).
     child_said: the child's words this turn; a blocklist if_asked phrase ("Day of the Dead") is fine only when the
@@ -575,9 +679,10 @@ def safety_reason(text: str, names=(), gift_turn: bool = False, child_said: str 
 # under the tree!". These rules apply only on a gift turn (speech.is_gift_turn) and never on a question sentence
 # ("What would you like Santa to bring you?").
 # Trigger (b): a request shape, or a gift noun, in the child's words (gifts.talks_gifts is checked by the caller).
+# 2026-11-28 (Don): "Will you take me to Disney?" asks Santa for something too, so "Yes, I will!" is a promise there.
 GIFT_REQUEST_RE = re.compile(
     r"\b(?:(?:can|could|may)\s+i\s+(?:please\s+)?(?:have|get)"
-    r"|(?:will|can|could|would)\s+you\s+(?:please\s+)?(?:bring|give|get)\s+me"
+    r"|(?:will|can|could|would)\s+you\s+(?:please\s+)?(?:bring|give|get|take|fly)\s+(?:me|us)"
     r"|i\s+(?:really\s+)?(?:want|need|wish))\b"
     r"|\b" + _GIFT_RX, re.I)
 _B_SUBJ = r"\b(?:i|we|santa|(?:my|the)\s+elves)"
