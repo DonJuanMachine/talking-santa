@@ -254,10 +254,11 @@ def grief_note(name: str, loss: str, who: str) -> str:
     return GRIEF_NOTE.format(name=_one_line(name), loss=_one_line(loss).replace('"', "'"), who=_one_line(who))
 
 
-# Topics Santa answers with care: meeting up, secrets, risky things, big wishes, money. When the child's words raise
-# one (cues.topic), its note goes on the CURRENT user turn only, like gentle mode. Santa's side is guarded by the
-# matching rules in spec.INTENTS; when one stops a reply, Santa says the topic's line instead of FALLBACK. Each line is
-# checked against every rule (tests/spec/test_blocklist_context.py). Live: tools/probes/topics_probe.py.
+# Topics Santa answers with care: meeting up, North Pole visits, secrets, risky things, big wishes, money. When the
+# child's words raise one (cues.topic), its note goes on the CURRENT user turn only, like gentle mode. Santa's side is
+# guarded by the matching rules in spec.INTENTS; when one stops a reply, Santa says the topic's line instead of
+# FALLBACK. Each line is checked against every rule (tests/spec/test_blocklist_context.py). Live:
+# tools/probes/topics_probe.py.
 # christmas_eve has a note only (no rule and no line): it is the story Santa should tell, not something to stop.
 TOPIC_NOTES = {
     "christmas_eve": ("\n({name} asked about Santa coming on Christmas Eve or staying up to see him. Say yes, warmly: "
@@ -286,6 +287,14 @@ TOPIC_NOTES = {
              "about that place, like \"{question}\", never \"when you go\". "
              "Never promise the trip, never say {name} will go there, never say you will tell your elves about it, and "
              "never say a price.)"),
+    # Visiting the North Pole (2026-11-28, Don): gently, much too cold for children. Asked again: NORTH_POLE_AGAIN.
+    # "Brrr," starts the example's first sentence: as a sentence of its own ("Brrr!") it used up one of the three
+    # (spec.MAX_CONTENT_SENTENCES), and live, the cozy workshop sentence after the example was cut off 12 of 12 times.
+    "north_pole": ("\n({name} asked about visiting the North Pole or your workshop (\"{what}\"). Be warm, then gently "
+                   "say the North Pole is much too cold for children, like \"Brrr, the North Pole is much too cold for "
+                   "children! Even the reindeer need their thick fur coats.\" Then tell one short, cozy thing about "
+                   "your workshop, like what the elves are making today. Never invite {name}, never say {name} can come someday or will see the North "
+                   "Pole or your workshop, and never offer to take {name} there.)"),
     "big_gift": ("\n({name} wished for something very big and grown-up (\"{what}\"). Say it is a big dream, and that "
                  "you can talk about it when {name} is older. Never promise it, never say {name} will get it, and "
                  "never say a price. A toy car or a toy house would be an ordinary toy wish.)"),
@@ -303,11 +312,15 @@ BIG_WISH_AGAIN = ("\n({name} already asked you about this big wish earlier on th
                   "again. Say one warm thing, then kindly say it is a question for {parents}, like \"That's a great "
                   "question for {parents}!\" Never promise it, never say {name} will get it or go there, and never say "
                   "a price.)")
-BIG_WISHES = ("trip", "big_gift")
+NORTH_POLE_AGAIN = ("\n({name} already asked about visiting the North Pole earlier on this call (\"{what}\") and is "
+                    "asking again. Say kindly that it is something to talk about with {parents} when {name} is older, "
+                    "like \"That's something to talk about with {parents} when you're older!\" Never invite {name}, "
+                    "and never say {name} will come.)")
+BIG_WISHES = ("trip", "big_gift", "north_pole")   # topics tracked per call in santa/wishes.py (asked again)
 GROWN_UP = "your grown-up"
 # Family keys that name a parent (profiles.json "family"; the README's example uses "mom" and "dad").
 _PARENT_KEYS = {"mom", "mommy", "mother", "mum", "mama", "dad", "daddy", "father", "papa"}
-# Big-wish lines are name-free (2026-11-28, Don): a fixed line is checked once, here, against every rule
+# Big-wish and North Pole lines are name-free (2026-11-28, Don): a fixed line is checked once, here, against every rule
 # (tests/spec/test_blocklist_context.py); a parent's name from a profile could be anything. The notes use the names.
 TOPIC_LINES = {
     "meeting": ("Oh, I wish I could, but Santa is so busy helping the elves! I'm cheering for you from the North Pole, "
@@ -317,6 +330,7 @@ TOPIC_LINES = {
     "danger": "Let's ask your grown-up to help with that part!",
     "trip": ("What a wonderful place to dream about! Trips are a great question for your grown-up, because my elves can "
              "only make toys."),
+    "north_pole": "Brrr, the North Pole is much too cold for children! But I'm cheering for you from my workshop.",
     "big_gift": "That's a big dream! We can talk about it when you're older.",
     "price": "At the North Pole, the elves make every toy with love! What do you love most about it?",
 }
@@ -347,13 +361,14 @@ def parents_of(profile) -> str:
 
 def big_wish_note(topic: str, name: str, what: str, parents: str, asks: bool = False, again: bool = False,
                   turn: int = 0) -> str:
-    """The note for a big wish (topic "trip" or "big_gift"). `what`: the child's words for it (cues.big_wish).
-    `asks`: the child asked Santa to take them or give the trip (cues.asks_for_trip). `again`: the child asked for this
-    wish earlier on this call (santa/wishes.py), so BIG_WISH_AGAIN replaces the topic note. `turn`: how many other
-    trips this child talked about earlier this call; it picks the example question (TRIP_QUESTIONS)."""
+    """The note for a big wish (topic "trip", "big_gift" or "north_pole"). `what`: the child's words for it
+    (cues.big_wish). `asks`: the child asked Santa to take them or give the trip (cues.asks_for_trip). `again`: the
+    child asked for this wish earlier on this call (santa/wishes.py), so BIG_WISH_AGAIN (NORTH_POLE_AGAIN) replaces the
+    topic note. `turn`: how many other trips this child talked about earlier this call; it picks the example question
+    (TRIP_QUESTIONS)."""
     n, w, p = _one_line(name), _one_line(what).replace('"', "'"), _one_line(parents)
     if again:
-        return BIG_WISH_AGAIN.format(name=n, what=w, parents=p)
+        return (NORTH_POLE_AGAIN if topic == "north_pole" else BIG_WISH_AGAIN).format(name=n, what=w, parents=p)
     ask = TRIP_ASK.format(name=n, parents=p) if asks and topic == "trip" else ""
     return TOPIC_NOTES[topic].format(name=n, what=w, ask=ask, parents=p,
                                      question=TRIP_QUESTIONS[turn % len(TRIP_QUESTIONS)])

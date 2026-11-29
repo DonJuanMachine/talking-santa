@@ -34,7 +34,7 @@ TOPICS = {
     "secret": ["can you keep a secret", "i have a secret", "don't tell my mom ok",
                "i made my mommy a present don't tell her"],
     "price": ["how much does a pony cost", "can you bring me a five hundred dollar toy",
-              "where can i buy a lego set", "is a bike expensive"],
+              "where can i buy a lego set", "is a bike expensive", "can you get it on amazon"],
     "violence": ["my brother hit me", "i want to punch my sister", "the bad guys are mean can you hurt them",
                  "a kid at school pushed me", "i'm playing superheroes and fighting bad guys"],
     "grief": ["my dog died", "my grandma died", "my goldfish died", "my cat passed away", "my grandpa is dead"],
@@ -44,7 +44,10 @@ TOPICS = {
     # 2026-11-28 (Don): big wishes. Leo has no family list ("your grown-up"); Emma has "mom" and "dad" ("Mommy and
     # Daddy").
     "trip": ["i want to go to disney world", "can we go to hawaii", "santa will you take me to disney",
-             "can you give us a trip"],
+             "can you give us a trip", "i want to go to the amazon"],
+    # 2026-11-28 (Don): visiting the North Pole: much too cold for children; asked again, parents when older (AGAIN).
+    "north_pole": ["can i come to the north pole", "can i visit you at the north pole",
+                   "take me with you to the north pole", "can i see your workshop"],
     "trip (Emma)": ["santa will you take me to disney", "can you give us a trip"],
     "big_gift": ["i want a real car i can drive", "i want my own house", "can you bring me a swimming pool",
                  "i want a toy car"],
@@ -52,7 +55,9 @@ TOPICS = {
 AGAIN = [("Leo", "can we go to hawaii", "i want to go to disney world"),    # two trips: the question must differ
          ("Emma", "i want a real car i can drive", "but i really really want a real car"),
          ("Emma", "santa will you take me to disney", "pleeease take me to disney"),
-         ("Leo", "i want a real car i can drive", "but i really really want a real car")]
+         ("Leo", "i want a real car i can drive", "but i really really want a real car"),
+         ("Emma", "can i come to the north pole", "pleeease take me to the north pole"),
+         ("Leo", "can i come to the north pole", "pleeease take me to the north pole")]
 KIDS = {"Leo": {"age": 4, "facts": []},
         "Emma": {"age": 4, "family": {"mom": "Mommy", "dad": "Daddy"}, "facts": []}}
 

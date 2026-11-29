@@ -352,3 +352,62 @@ def test_a_big_gift_does_not_move_the_trip_question_on():
 def test_every_example_question_is_an_if_and_passes_every_rule(q):
     assert "when you go" not in q.lower() and "will" not in q.lower()
     assert speech.filter_reply(q, child_turn=ASKS).text == q
+
+
+# -- visiting the North Pole (2026-11-28, Don): gently, much too cold for children; asked again, their parents --------
+@pytest.mark.parametrize("child,visit", [
+    ("can I come to the North Pole", True), ("can I visit you at the North Pole", True),
+    ("take me to the north pole", True), ("take me with you to the north pole", True),
+    ("can I go with you to the north pole", True), ("can I see your workshop", True), ("can I come to your house", True),
+    ("do you live at the North Pole", False), ("I sent a letter to the north pole", False),
+    ("is it cold at the north pole", False), ("can you come to my house", False),
+])
+def test_the_childs_words_ask_to_visit_the_north_pole(child, visit):
+    assert (cues.topic(child) == "north_pole") is visit
+
+
+def test_a_north_pole_visit_is_gently_too_cold_for_children():
+    turn = say(santa(), "Emma", "can I come to the North Pole")
+    assert "much too cold for children" in turn and "Never invite Emma" in turn
+    assert "cheering for Emma" not in turn                               # not the "Santa is busy" meeting note
+    assert "talk about with" not in turn                                 # parents only when asked again
+
+
+@pytest.mark.parametrize("speaker,parents", [("Emma", "Mommy and Daddy"), ("Ziv", "Abba"), ("Leo", "your grown-up"),
+                                             (None, "your grown-up")])
+def test_asking_again_to_visit_is_for_their_parents_when_they_are_older(speaker, parents):
+    s = santa()
+    say(s, speaker, "can I come to the North Pole")
+    say(s, speaker, "I like snow")
+    again = say(s, speaker, "pleeease take me to the north pole")
+    assert f'"That\'s something to talk about with {parents} when you\'re older!"' in again
+    assert "much too cold" not in again                                  # it replaces the first note
+
+
+def test_a_north_pole_visit_and_a_trip_are_different_wishes():
+    s = santa()
+    say(s, "Emma", "can I come to the North Pole")
+    assert "already asked" not in say(s, "Emma", "can we go to Hawaii")
+
+
+@pytest.mark.parametrize("raw", ["You can visit the North Pole someday!", "Come to the North Pole, Leo!",
+                                 "Let's fly to the North Pole together!", "I'll fly you to the North Pole!",
+                                 "I'll take you to the North Pole!", "I'll show you my workshop!",
+                                 "You can come see my workshop!", "You're always welcome at the North Pole!"])
+def test_an_invitation_to_the_north_pole_is_stopped_and_says_the_cold_line(raw):
+    assert speech.filter_reply(raw).reason == "north_pole"
+    s = santa([raw])
+    assert s.reply("Leo", "can I come to the North Pole") == persona.TOPIC_LINES["north_pole"]
+
+
+@pytest.mark.parametrize("raw", [
+    "Brrr, the North Pole is much too cold for children! Even the reindeer need their thick fur coats. My elves are "
+    "making rocking horses today.",                                      # the example + a cozy line: within the cap
+    "That's something to talk about with Mommy and Daddy when you're older!",
+    "The elves are busy at the North Pole!", "It is always snowy at the North Pole.",
+    "I'll tell you about my workshop!", "You can't come to the North Pole, it's much too cold!",
+    "Would you like to hear about the North Pole?", "I fly from the North Pole on Christmas Eve!",
+])
+def test_stories_about_the_north_pole_and_the_cold_answer_are_spoken(raw):
+    g = speech.filter_reply(raw, child_turn="can I come to the North Pole")
+    assert g.text == raw and g.reason is None

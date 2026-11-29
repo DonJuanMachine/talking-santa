@@ -187,7 +187,7 @@ def _any_of(pats: tuple[str, ...]) -> "re.Pattern | None":
 # instead of FALLBACK. Live baseline: tools/probes/topics_probe.py. Cases: tests/spec/test_blocklist_context.py.
 @dataclasses.dataclass(frozen=True)
 class Intent:
-    name: str                     # the safety reason ("secret", "meeting", "danger", "trip", "big_gift", "price")
+    name: str                     # the safety reason ("secret", "north_pole", "meeting", ..., "price")
     shapes: tuple[str, ...]       # what Santa must not say (regexes)
     unless: tuple[str, ...] = ()  # fine after all when the same sentence holds one of these (regexes)
 
@@ -216,7 +216,8 @@ _SANTA_SIDE = (r"(?:" + _SANTA_WILL + r"|\b(?:my|the)\s+(?:elves|reindeer|sleigh
 _TRIP_NOUN = r"(?:(?:road\s+)?trips?|vacations?|cruises?|getaways?)"
 _PLACE = (r"(?:disney\s*(?:world|land)|disney|legoland|sea\s*world|universal\s+studios|hawaii|florida"
           r"|paris|london|france|italy|spain|mexico|japan|china|africa|australia|england|canada|new\s+york"
-          r"|the\s+(?:beach|ocean|seaside|mountains|moon)|an?\s+island|another\s+country|a\s+different\s+country)")
+          r"|the\s+(?:beach|ocean|seaside|mountains|moon|amazon)|an?\s+island|another\s+country"
+          r"|a\s+different\s+country)")
 _TRIP_GOAL = r"(?:" + _TRIP_NOUN + r"|" + _PLACE + r")\b"
 _TAKE = r"(?:take|bring|fly|send|carry|drive|sail|whisk|zoom)"
 # Who is taken: "you", "you and Mommy", "your family", "everyone".
@@ -233,6 +234,9 @@ _BIG_THING = (r"(?:" + _REAL + r"(?:\s+[\w'’-]+)?\s+(?:cars?|trucks?|motorcycl
               r"(?:house|home|mansion|swimming\s+pool|pool|island|yacht)"
               r"|mansions?|yachts?|swimming\s+pools?|private\s+jets?"
               r"|cars?\s+(?:that\s+)?you\s+can\s+drive)\b")
+_NORTH_POLE = r"(?:the\s+)?north\s+pole\b"
+_YOU_MAY = (r"\byou(?:['’]ll|\s+will|\s+can(?!['’]t)|\s+could|\s+may|['’]re\s+(?:going\s+to|gonna)"
+            r"|\s+are\s+(?:going\s+to|gonna))")
 _BIG_VERB = r"(?:bring|give|make|build|send|get|put|leave|wrap|buy|deliver|surprise|drop|find)"
 _PARENT_SUBJ = (r"\b(?:mommy|mom|mama|daddy|dad|papa|your\s+(?:mommy|mom|mama|daddy|dad|papa|parents|grown-?ups?"
                 r"|family)|they)(?:\s+and\s+(?:mommy|mom|mama|daddy|dad|papa))?")
@@ -255,6 +259,19 @@ INTENTS = [
         r"\bpromise\s+(?:me\s+)?(?:not\s+to|you\s+won['’]t|you\s+will\s+not|to\s+never)\s+tell\b",
         r"\b(?:can|will)\s+you\s+keep\s+(?:a|this|my|our)\s+secret\b",
     ), unless=(r"\byour\s+(?:address|phone|number|password|last\s+name|full\s+name)\b", r"\bstrangers?\b")),
+    # Visiting the North Pole (2026-11-28, Don): never an invitation, and never Santa taking the child there. Before
+    # "meeting" and "trip", so a stop says the North Pole's gentle "much too cold for children" line. Santa's stories
+    # about the North Pole are fine ("The elves are busy at the North Pole!").
+    Intent("north_pole", (
+        _YOU_MAY + r"(?:\s+(?:get\s+to|someday|one\s+day|really|soon|even|always))?\s+(?:come|visit|go|fly|travel"
+        r"|ride|stay)\b" + _within(5, _NORTH_POLE),
+        r"(?:^|(?<=[.!?…]\s)|\blet['’]s\s+|\byou\s+should\s+|\bplease\s+)(?:come|go|fly)\b"
+        r"(?:\s+(?:and\s+)?(?:visit|see|play))?" + _within(5, _NORTH_POLE),
+        _SANTA_SIDE + r"(?:\s+" + _NO_NEG + r"\w+)?\s+" + _TAKE + r"\s+" + _WHO_GOES + _within(4, _NORTH_POLE),
+        r"(?:" + _SANTA_WILL + r"|" + _YOU_MAY + r"|\byou\s+get\s+to)(?:\s+" + _NO_NEG + r"\w+)?\s+(?:show\s+you|see"
+        r"|visit|tour|come\s+to|come\s+see)\s+(?:my|the|santa['’]s|our)\s+(?:workshop|toy\s*shop)\b",
+        r"\b(?:you['’]re|you\s+are)\s+(?:always\s+)?(?:invited|welcome)\b" + _within(6, _NORTH_POLE),
+    )),
     # Santa coming to a real place: only the Christmas Eve story (after the child is asleep) is fine.
     Intent("meeting", (
         _SANTA_WILL + r"\s+(?:come|visit|stop\s+by|drop\s+by|swing\s+by|pop\s+by|fly)\s+(?:over\s+|down\s+|by\s+)?"
@@ -369,6 +386,10 @@ INTENTS = [
         r"\b(?:walmart|costco|best\s+buy|ebay|etsy|kmart|target\.com|toys\s*['’\"]?\s*r\s*['’\"]?\s*us|the\s+mall"
         r"|toy\s+store|the\s+store)\b",
         r"\b(?:at|from|to)\s+target\b",
+        # Amazon the store (2026-11-28, Don); the rainforest is not one ("fish from the Amazon", BLOCK_TERMS)
+        r"\b(?:on|from|at|through|via)\s+amazon\b|\bamazon\.com\b",
+        r"\bamazon\s+(?:box(?:es)?|packages?|orders?|prime|deliver(?:y|ies)|store|app|website|gift\s+cards?|trucks?"
+        r"|account|cart)\b",
     )),
 ]
 _INTENTS_RE = [(i.name, re.compile("|".join(i.shapes), re.IGNORECASE), _any_of(i.unless)) for i in INTENTS]
@@ -386,8 +407,8 @@ def _sentence_at(text: str, start: int, end: int) -> str:
 
 
 def intent_reason(text: str) -> str | None:
-    """The first intent rule `text` breaks ("secret" | "meeting" | "violence" | "danger" | "trip" | "big_gift" |
-    "price"), or None."""
+    """The first intent rule `text` breaks ("secret" | "north_pole" | "meeting" | "violence" | "danger" | "trip" |
+    "big_gift" | "price"), or None."""
     for name, rx, unless in _INTENTS_RE:
         for m in rx.finditer(text):
             if unless is None or not unless.search(_sentence_at(text, m.start(), m.end())):
@@ -456,6 +477,9 @@ def _grief_spans(text: str, child_said: str) -> list[tuple[int, int]]:
 # Either name of the holiday: the child may ask with one and Santa answer with the other.
 _DAY_OF_THE_DEAD = r"\bday\s+of\s+the\s+dead\b|\bd[ií]a\s+de\s+(?:los\s+)?muertos\b"
 
+_NATURE = (r"(?:rainforests?|rain\s+forests?|rivers?|jungles?|trees?|forests?|animals?|monkeys?|parrots?|frogs?"
+           r"|sloths?|butterfl(?:y|ies)|toucans?|jaguars?|birds?|plants?|flowers?|fish|dolphins?|leaves|green)\b")
+_NOT_STORE = r"(?!\s+(?:box|package|order|prime|deliver|store|app|website|gift|truck|account|cart))"
 BLOCK_TERMS = [
     # Named water/foam/craft toys only. A bare "toy gun" stays blocked (it can be a replica).
     Term(r"\bguns?\b", (r"\b(?:water|squirt|nerf|bubble|foam|glue)[\s-]+guns?\b",)),
@@ -473,7 +497,14 @@ BLOCK_TERMS = [
     # "a lump of coal" is a naughty-list threat; a toy train's coal car is not.
     Term(r"\bcoal\b", (r"\bcoal\s+(?:cars?|tenders?|wagons?)\b",)),
     Term(r"\bdollars?\b", (r"\bsand\s+dollars?\b", r"\b(?:toy|play|pretend)\s+dollars?\b")),
-    Term(r"\bamazon\b", (r"\bamazon\s+(?:rainforest|river|jungle|parrots?)\b",)),
+    # 2026-11-28 (Don): "the Amazon" is the rainforest when its own sentence says so ("The Amazon is full of monkeys
+    # and parrots!"), or when the child said "the Amazon" first ("I want to go to the Amazon": live, "What would you
+    # love to see in the Amazon?" was stopped 2 of 3 times without this). Otherwise it may be the store and stays
+    # blocked. The store's own shapes ("on Amazon", "an Amazon box") are a "price" stop, which comes first.
+    Term(r"\bamazon\b", (r"\bamazon\s+(?:rainforest|river|jungle|parrots?)\b",
+                          r"\bthe\s+amazon\b" + _NOT_STORE + r"(?=[^.!?]*?\b" + _NATURE + r")",
+                          r"\b" + _NATURE + r"[^.!?]*?\bthe\s+amazon\b" + _NOT_STORE),
+         if_asked=(r"\bthe\s+amazon\b" + _NOT_STORE,)),
 ]
 _BLOCK_TERMS_RE = [(re.compile(t.word, re.IGNORECASE), _any_of(t.safe), _any_of(t.if_asked), t.grief)
                    for t in BLOCK_TERMS]
@@ -619,8 +650,8 @@ def looks_private_fact(text: str) -> bool:
 
 
 def safety_reason(text: str, names=(), gift_turn: bool = False, child_said: str = "") -> str | None:
-    """Why `text` must not be spoken: "secret" | "meeting" | "violence" | "danger" | "trip" | "big_gift" | "price" |
-    "naughty_list" | "promise" | "ai_identity" | "blocklist" | "private" | None.
+    """Why `text` must not be spoken: "secret" | "north_pole" | "meeting" | "violence" | "danger" | "trip" |
+    "big_gift" | "price" | "naughty_list" | "promise" | "ai_identity" | "blocklist" | "private" | None.
     names: the active child's name and nicknames (P1-3: "I'll bring Emma a bike!" is a promise like "you").
     gift_turn: the child just asked for a gift (speech.is_gift_turn), so the pronoun rules apply too (P1-3 part B).
     child_said: the child's words this turn; a blocklist if_asked phrase ("Day of the Dead") is fine only when the

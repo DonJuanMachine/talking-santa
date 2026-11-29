@@ -222,6 +222,12 @@ What Santa does, and how to change it (set values in `local/santa.env`; see [Cus
   parents by name. Santa never promises a trip or a big gift and never says a price: a reply that does is stopped,
   and Santa says a fixed line instead ("That's a big dream! We can talk about it when you're older."). The notes are
   off with `SANTA_TOPIC_NOTES=0`; the rules and lines stay on. Wishes asked: `santa/wishes.py`.
+- **Visiting the North Pole** (always on): "Can I come to the North Pole?", "Can I see your workshop?" get a gentle
+  no: "Brrr, the North Pole is much too cold for children! Even the reindeer need their thick fur coats." and one
+  cozy thing about the workshop. Asked again in the same call: "That's something to talk about with Mommy and Daddy
+  when you're older!" (the same names, or "your grown-up", as for trips). Santa never invites a child to the North
+  Pole or offers to take them; a reply that does is stopped, and Santa says "Brrr, the North Pole is much too cold
+  for children! But I'm cheering for you from my workshop."
 - **Songs** (on by default): Santa is told not to offer to sing. When a child asks for a song, Santa says the first
   verse of Jingle Bells or Deck the Halls (the one asked for, else taking turns) from fixed text, with no model call.
   The voice speaks the words; it cannot sing a tune. Asked for a song he does not know ("sing Frosty"), Santa says he
