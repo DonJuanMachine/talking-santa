@@ -126,7 +126,7 @@ class LeakyBrain(SantaBrain):
         super().__init__(client=FakeClient(), profiles=copy.deepcopy(PROFILES))
         self.script = list(script)
 
-    def reply(self, speaker, text, on_sentence, cancel=None):
+    def reply(self, speaker, text, on_sentence, cancel=None, fate=None):
         for s in self.script:
             on_sentence(s)
         return ReplyInfo(sentences=len(self.script))

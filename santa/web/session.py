@@ -2,6 +2,9 @@
 messages in, and the session talks back through send_json / send_bytes.
 
 States: IDLE -> RINGING -> GREETING -> LISTENING <-> THINKING -> SPEAKING -> LISTENING ... ; HANGUP -> IDLE.
+THINKING -> LISTENING also happens when the child goes on talking before Santa has said anything (listen while
+thinking, settings.listen_while_thinking): the reply being prepared is dropped and the next endpoint answers the whole
+sentence.
 
 Threads: STT, TTS and the brain each get one worker thread, so each model is only ever used from one thread and the
 event loop never blocks on a model.
@@ -13,6 +16,7 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from enum import Enum
 
 import numpy as np
@@ -21,6 +25,7 @@ from santa.spec import FALLBACK
 
 from . import audio as au
 from . import canned, safe
+from .brain_adapter import Fate
 from .endpoint import Dropped, Endpointer, Utterance
 
 log = logging.getLogger("santa.web")
@@ -147,6 +152,14 @@ class CallSession:
         self.frames = au.FrameBuffer()
         self.endpointer = Endpointer(settings)
         self.mic_open_at: float | None = None   # mic audio is ignored before this time (None = closed)
+        # Listen while thinking: resume_ok while THINKING and Santa has made no sound in this turn yet; turn_utt is the
+        # utterance being answered and fate decides whether its reply is kept; carry is the part already heard after
+        # the child went on talking (joined to the next endpoint), carry_forget its Forget-last press.
+        self.resume_ok = False
+        self.turn_utt: Utterance | None = None
+        self.fate: Fate | None = None
+        self.carry: Utterance | None = None
+        self.carry_forget = False
         self.played: dict[int, asyncio.Event] = {}
         self.started_at: dict[int, float] = {}
         self.last_voice = clock()
@@ -156,7 +169,8 @@ class CallSession:
         self.metrics: list[dict] = []
         self.counters = {"calls": 0, "turns": 0, "say_again": 0, "dropped_short": 0, "extend_fired": 0,
                          "fallbacks": 0, "silence_prompts": 0, "silence_hangups": 0, "forget_presses": 0,
-                         "frames_dropped_gated": 0, "tts_lines": 0, "cancelled_turns": 0, "slow_turns": 0}
+                         "frames_dropped_gated": 0, "tts_lines": 0, "cancelled_turns": 0, "slow_turns": 0,
+                         "resumed_turns": 0, "resume_too_late": 0}
         self.last_hold_at: float | None = None  # when the "hold" line last played in this call (hold_every_s)
         self.hangup_marks: list[dict] = []
         self.closed = False
@@ -222,6 +236,8 @@ class CallSession:
             self.call_started = None
         if st != State.LISTENING:
             self.mic_open_at = None
+        if st != State.THINKING:
+            self.resume_ok = False      # Santa is about to make a sound (or the turn is over): the window closes
         await self.send({"type": "state", "state": st.value, "active": self.active, "children": self.brain.names()})
 
     # ------------------------------------------------------------------------------------- helpers
@@ -266,6 +282,7 @@ class CallSession:
         self.frames.clear()
         self.endpointer.reset()
         self.vad.reset()
+        self.carry, self.carry_forget = None, False
         await self.set_state(State.LISTENING)
         self.mic_open_at = self.clock() + self.s.echo_guard_ms / 1000
         self.last_voice = self.clock()
@@ -350,6 +367,7 @@ class CallSession:
         self.turns0 = self.counters["turns"]
         self.last_tick = None
         self.active = None                                  # every Call starts as guest (PHASE2_NOTES §1)
+        self.carry, self.carry_forget = None, False
         # Not awaited: the brain thread runs jobs in order, so new_call() still runs before the warm-up and before
         # any reply, but a Hang up pressed right now is handled at once.
         self._run(self.w.brain, self.brain.new_call)
@@ -484,7 +502,8 @@ class CallSession:
     # ------------------------------------------------------------------------------------- mic
     async def audio_in(self, data: bytes) -> None:
         now = self.clock()
-        if self.state != State.LISTENING or self.mic_open_at is None or now < self.mic_open_at:
+        listening = self.state == State.LISTENING and self.mic_open_at is not None and now >= self.mic_open_at
+        if not (listening or (self.state == State.THINKING and self.resume_ok)):
             self.counters["frames_dropped_gated"] += len(data) // (2 * au.FRAME)
             return
         for frame in self.frames.push(data):
@@ -493,20 +512,56 @@ class CallSession:
                 self.last_voice = now
                 self.silence_stage = 0
             ev = self.endpointer.push(frame, prob, now)
-            if isinstance(ev, Utterance):
-                self.counters["extend_fired"] = self.endpointer.extend_fired
-                await self.set_state(State.THINKING)
-                self._start_flow(self._turn(ev, self.epoch))
-                return                                       # the rest of this message is after the endpoint
             if isinstance(ev, Dropped):
                 self.counters["dropped_short"] += 1
                 self.counters["extend_fired"] = self.endpointer.extend_fired
+            if self.state == State.THINKING:                 # listen while thinking: has the child gone on talking?
+                if self.endpointer.in_speech and self.endpointer.voiced_ms >= self.s.min_speech_ms:
+                    if not await self._resume() or self.state != State.LISTENING:
+                        return
+                continue
+            if isinstance(ev, Utterance):
+                self.counters["extend_fired"] = self.endpointer.extend_fired
+                utt = self._join(ev)
+                self.turn_utt, self.fate = utt, Fate()
+                await self.set_state(State.THINKING)
+                self.resume_ok = (self.s.listen_while_thinking and not utt.forced and utt.resumed < self.s.resume_max
+                                  and len(utt.audio) < self.s.max_utterance_s * au.SR_IN)
+                self._start_flow(self._turn(utt, self.epoch, self.fate))
+                return                                       # the rest of this message is after the endpoint
+
+    def _join(self, ev: Utterance) -> Utterance:
+        """The utterance to answer: ev, after the part heard before the child went on talking (if any)."""
+        c, self.carry = self.carry, None
+        if c is None:
+            return ev
+        return replace(ev, audio=np.concatenate([c.audio, ev.audio]), speech_ms=c.speech_ms + ev.speech_ms,
+                       t_first=c.t_first, extended=c.extended or ev.extended, resumed=c.resumed + 1)
+
+    async def _resume(self) -> bool:
+        """The child went on talking before Santa said anything in this turn. The reply being prepared is dropped (the
+        brain keeps nothing of it) and Santa listens on, with what was already heard kept for the next endpoint.
+        False if it is too late: the brain had already kept its reply, so Santa answers it as usual."""
+        self.resume_ok = False
+        if self.fate is None or not self.fate.drop():
+            self.counters["resume_too_late"] += 1
+            return False
+        self.counters["resumed_turns"] += 1
+        self.carry, self.carry_forget = self.turn_utt, self.forget_this_turn
+        if self.cancel_event is not None:
+            self.cancel_event.set()                          # stops the model stream at its next chunk
+        if self.flow is not None and not self.flow.done():
+            self.flow.cancel()
+        await self.set_state(State.LISTENING)
+        self.mic_open_at = self.clock()                      # Santa made no sound: no echo guard needed
+        return True
 
     # ------------------------------------------------------------------------------------- one turn
-    async def _turn(self, utt: Utterance, epoch: int) -> None:
+    async def _turn(self, utt: Utterance, epoch: int, fate: Fate | None = None) -> None:
         m = {"t_last": utt.t_last, "t_end": utt.t_end, "speech_ms": round(utt.speech_ms),
-             "eos_wait_ms": utt.eos_wait_ms, "extended": utt.extended, "forced": utt.forced}
-        self.turn_speaker, self.forget_this_turn = None, False
+             "eos_wait_ms": utt.eos_wait_ms, "extended": utt.extended, "forced": utt.forced, "resumed": utt.resumed}
+        forget0, self.carry_forget = self.carry_forget, False   # Forget last pressed during a dropped part of this turn
+        self.turn_speaker, self.forget_this_turn = None, forget0
         try:
             if self.s.debug_audio:
                 au.write_debug_wav(self.s.debug_audio_dir / f"utt-{int(time.time() * 1000)}.wav", utt.audio)
@@ -530,12 +585,12 @@ class CallSession:
             if who:
                 self.active = who
             speaker = self.active
-            self.turn_speaker, self.forget_this_turn = speaker, False
+            self.turn_speaker, self.forget_this_turn = speaker, self.forget_this_turn or forget0
             m["speaker_known"] = speaker is not None
             # A turn that names another registered child is answered but not remembered: it may be a grown-up or a
             # sibling talking, and its words must not become the active child's facts (P4-4).
             other = any(c != speaker for c in mentioned_names(tr.text, names, aliases))
-            await self._reply(tr.text, speaker, m, epoch, remember=not other)
+            await self._reply(tr.text, speaker, m, epoch, remember=not other, fate=fate)
         except asyncio.CancelledError:
             pass
         except Exception as e:                  # never leave the call stuck in THINKING
@@ -545,7 +600,8 @@ class CallSession:
                 if await self.speak_canned("say_again", epoch):
                     await self.open_mic()
 
-    async def _reply(self, text: str, speaker, m: dict, epoch: int, remember: bool = True) -> None:
+    async def _reply(self, text: str, speaker, m: dict, epoch: int, remember: bool = True,
+                     fate: Fate | None = None) -> None:
         loop = asyncio.get_running_loop()
         q: asyncio.Queue = asyncio.Queue()
         done = object()
@@ -555,7 +611,7 @@ class CallSession:
         def on_sentence(s):
             loop.call_soon_threadsafe(q.put_nowait, (s, time.monotonic()))
 
-        fut = self._run(self.w.brain, self.brain.reply, speaker, text, on_sentence, cancel)
+        fut = self._run(self.w.brain, self.brain.reply, speaker, text, on_sentence, cancel, fate)
         fut.add_done_callback(lambda f: loop.call_soon_threadsafe(q.put_nowait, done))
         # Nothing from the brain for slow_s: a marker joins the queue. Anything the brain sends first cancels it.
         slow = object()

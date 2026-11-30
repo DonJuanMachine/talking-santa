@@ -6,6 +6,26 @@ Detail for each stage lives in `docs/history/STAGE_*.md`. Design lives in `docs/
 
 ## [Unreleased]
 
+### Listen while thinking
+- Before, the microphone was ignored from the moment a turn ended until Santa had finished speaking, so a child who
+  paused for longer than the end-of-speech wait lost the rest of the sentence, and Santa answered only the first part.
+  Now, until Santa makes his first sound in the turn, the child is still heard: if they go on talking (at least 250 ms
+  of speech), the reply being prepared is dropped, Santa listens on, and the whole sentence (both parts' audio) goes to
+  speech recognition as one turn. This makes a shorter `SANTA_EOS_MS` safe to try, to make Santa answer sooner.
+- A dropped reply leaves no trace in the brain: no history, no change to the conversation guide, gift, arc, big-wish or
+  call-log trackers, and the song state is restored (`Santa.discarded`). The brain and the call page decide once,
+  under a lock, whether a reply is kept (`Fate`, `santa/web/brain_adapter.py`); if the brain kept its reply first,
+  Santa answers it as before. At most `SANTA_RESUME_MAX` (2) joins per turn, so a noisy room cannot hold Santa's
+  answer back for ever. Once Santa makes any sound the microphone is closed as before: this is not barge-in.
+- The longer end-of-speech wait after a short turn is now 1400 ms (`SANTA_EOS_EXTEND_MS`, was 1800 ms): a child who
+  pauses longer than that is still heard, as long as Santa has not started answering, so the extra 400 ms of
+  silence on every short answer is no longer needed. `SANTA_EOS_MS` stays 1200 ms.
+- New settings `SANTA_LISTEN_THINKING` (default on) and `SANTA_RESUME_MAX`; new counters `resumed_turns` and
+  `resume_too_late`; each turn's timings say how many parts were joined (`resumed`).
+- Changed: `santa/web/session.py`, `santa/web/brain_adapter.py`, `santa/web/endpoint.py`, `santa/web/settings.py`,
+  `santa/brain.py`, README, `docs/architecture.md`, `docs/configuration.md`, `local.example/santa.env.example`. New: `tests/spec/test_listen_while_thinking.py`.
+  `tests/spec/test_voice_refusal.py` (its fake brain takes the new argument).
+
 ### Big wishes: trips, vacations and huge grown-up gifts
 - Visiting the North Pole (Don, 2026-11-28): "Can I come to the North Pole?", "Can I visit you at the North Pole?", "Take me with you to the North Pole", "Can I see your workshop?" got three different answers before (no note, the "Santa is busy" note, or the trip note), and "You can visit the North Pole someday!" was spoken. Now a `north_pole` topic: Santa gently says "Brrr, the North Pole is much too cold for children! Even the reindeer need their thick fur coats." and one cozy thing about the workshop. Asked again in the same call: "That's something to talk about with Mommy and Daddy when you're older!" (the same names, or "your grown-up", as for trips). A new intent rule stops invitations and offers to take the child there ("You can visit the North Pole someday!", "I'll show you my workshop!", "I'll fly you to the North Pole!"), with the line "Brrr, the North Pole is much too cold for children! But I'm cheering for you from my workshop." Santa's North Pole stories stay spoken. Live: no invitation; the cozy workshop sentence was cut by the three-sentence cap 12 of 12 times while the example began with a separate "Brrr!", and came through 12 of 12 once "Brrr," began the first sentence; asked again, the parents or "your grown-up" 6 of 6.
 - Amazon in context (Don, 2026-11-28): "the Amazon" is the rainforest when Santa's own sentence says so ("The Amazon is full of monkeys and parrots!") or the child said "the Amazon" first ("I want to go to the Amazon", which is now a trip); otherwise it may be the store and stays blocked ("The Amazon is so big!"). The store ("on Amazon", "an Amazon box", "Amazon Prime") is always stopped, now as a store mention with the price line instead of FALLBACK, and "can you get it on Amazon" gets the price note. Live: a trip to the Amazon was stopped 2 of 3 times with sentence context only ("What would you love to see in the Amazon?"), 0 of 3 with the child's words too.

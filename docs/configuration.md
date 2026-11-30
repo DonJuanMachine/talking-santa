@@ -7,7 +7,7 @@ Every setting Santa reads, with its default. The defaults below are the values i
   them in your shell. **A value exported in your shell wins** over the file.
 - **Restart Santa after changing anything.** Settings are read once, when Santa starts.
 - `1` and `0` turn a feature on and off. For the feature switches in the conversation table, `0` turns the feature off;
-  `SANTA_ALERTS` and `SANTA_EOS_EXTEND` also accept `false`, `no`, `off` or an empty value for off.
+  `SANTA_ALERTS`, `SANTA_EOS_EXTEND` and `SANTA_LISTEN_THINKING` also accept `false`, `no`, `off` or an empty value for off.
 - `scripts/run-web.sh` sets `HF_HUB_OFFLINE=1` itself, so a value in `local/santa.env` cannot turn it off for a start
   through `run-web.sh` or `start-santa.sh`; it only takes effect for a direct `python -m santa.web` start (see
   [Files and folders](#files-and-folders)).
@@ -46,10 +46,12 @@ Every setting Santa reads, with its default. The defaults below are the values i
 |---|---|---|
 | `SANTA_EOS_MS` | `1200` | Milliseconds of silence that end the child's turn. |
 | `SANTA_EOS_EXTEND` | `1` (on) | Wait once longer after a short turn. `0` turns the extension off. |
-| `SANTA_EOS_EXTEND_MS` | `1800` | The longer wait, in milliseconds. |
+| `SANTA_EOS_EXTEND_MS` | `1400` | The longer wait, in milliseconds. |
 | `SANTA_EOS_SHORT_MS` | `1500` | A turn with less speech than this many milliseconds gets the longer wait once. |
 | `SANTA_MIN_SPEECH_MS` | `250` | Shorter clips are dropped and never transcribed. |
 | `SANTA_MAX_UTTERANCE_S` | `20` | A turn longer than this many seconds is ended at once. |
+| `SANTA_LISTEN_THINKING` | `1` (on) | Listen while thinking: until Santa makes his first sound in a turn, a child who goes on talking is still heard, and Santa answers everything they said. `0` turns it off (the microphone is ignored from the end of the turn). |
+| `SANTA_RESUME_MAX` | `2` | How many times in one turn the child can go on talking and be joined to it. After that, Santa answers what he has. |
 | `SANTA_STT_MODEL` | `mlx-community/whisper-small.en-mlx` | The speech-recognition model (a Hugging Face repository name). |
 | `SANTA_STT_MIN_LOGPROB` | `-1.0` | A transcript with lower confidence than this becomes "say that again". |
 | `SANTA_STT_MAX_NO_SPEECH` | `0.8` | A transcript whose no-speech probability is higher than this becomes "say that again". |

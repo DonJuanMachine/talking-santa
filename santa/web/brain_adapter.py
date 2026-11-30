@@ -27,10 +27,40 @@ class ReplyInfo:
     safety_tail: bool = False            # FALLBACK followed spoken sentences after a SAFETY stop (P1-2)
     reason: str | None = None
     cancelled: bool = False
+    discarded: bool = False              # superseded: the child went on talking; the brain kept nothing of this turn
     ttft: float | None = None            # brain's own number (from its request start)
     first_token_at: float | None = None  # time.monotonic() of the first content chunk
     first_sentence_at: float | None = None
     extra: dict = field(default_factory=dict)
+
+
+class Fate:
+    """Whether a turn's reply is kept, or dropped because the child went on talking before Santa said anything (the
+    call page then answers the child's whole sentence instead). Decided once, by whoever asks first: the brain when
+    it finishes the turn (brain thread), or the call page when the child starts talking again (event loop). The lock
+    makes sure a reply is never both kept in history and answered again."""
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._kept: bool | None = None
+
+    def drop(self) -> bool:
+        """The call page: True if the reply is now dropped (the brain had not kept it yet)."""
+        with self._lock:
+            if self._kept is None:
+                self._kept = False
+            return not self._kept
+
+    def keep(self) -> bool:
+        """The brain, at the end of the turn: True if the reply is kept (the call page had not dropped it)."""
+        with self._lock:
+            if self._kept is None:
+                self._kept = True
+            return self._kept
+
+    @property
+    def dropped(self) -> bool:
+        return self._kept is False
 
 
 class _Turn:
@@ -133,16 +163,22 @@ class SantaBrain:
     def warm_up(self) -> bool:
         return self.santa.warm_up()
 
-    def reply(self, speaker, text, on_sentence, cancel: threading.Event | None = None) -> ReplyInfo:
-        """Blocking. on_sentence(s) gets every sentence reply_stream yields, in order (gate output or FALLBACK)."""
+    def reply(self, speaker, text, on_sentence, cancel: threading.Event | None = None,
+              fate: Fate | None = None) -> ReplyInfo:
+        """Blocking. on_sentence(s) gets every sentence reply_stream yields, in order (gate output or FALLBACK).
+        fate: lets the call page drop this turn (it also sets cancel) when the child goes on talking before Santa
+        says anything; the brain then keeps nothing of it (no history, no trackers)."""
         if cancel is not None and cancel.is_set():
-            return ReplyInfo(cancelled=True)        # hung up while this job was queued: no model call, no history
+            # hung up (or dropped) while this job was queued: no model call, no history
+            return ReplyInfo(cancelled=True, discarded=fate is not None and fate.dropped)
         turn = _Turn()
         if cancel is not None:
             turn.cancel = cancel
         self.client._state.turn = turn
         info = ReplyInfo()
         self.santa.cancelled = turn.cancel.is_set       # a cut-off reply does not count as heard (call log, guide)
+        if fate is not None:
+            self.santa.discarded = lambda: not fate.keep()   # asked once, in _end_turn: decides keep or drop
         try:
             if speaker:
                 self.santa.set_active(speaker)
@@ -156,8 +192,10 @@ class SantaBrain:
         finally:
             self.client._state.turn = None
             self.santa.cancelled = lambda: False
+            self.santa.discarded = lambda: False
         r = self.santa.last_reply
         info.cancelled = info.cancelled or turn.cancel.is_set()
+        info.discarded = fate is not None and fate.dropped
         info.fallback, info.reason, info.ttft = r.fallback, r.reason, r.ttft
         info.safety_tail = r.safety_tail
         info.first_token_at = turn.first_token_at
