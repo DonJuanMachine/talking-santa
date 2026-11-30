@@ -243,6 +243,15 @@ session goes straight to IDLE without a goodbye or a `Last call:` line.
 - Every Call resets the active child to Guest and starts a fresh conversation.
 - Hang up stops all audio at once and cancels the model stream, then plays a short goodbye before returning to IDLE.
 - The microphone is ignored while Santa speaks and for a short guard time after (`echo_guard_ms`, 300 ms).
+- **Listen while thinking:** during THINKING, until Santa makes his first sound in the turn (the reply, "say that
+  again" or the hold line), the microphone is still heard. If the child goes on talking (at least `SANTA_MIN_SPEECH_MS`
+  of speech), the reply being prepared is dropped and the page goes back to LISTENING; at the next end of speech, the
+  audio already heard and the new audio go to speech recognition together, as one turn. A dropped reply leaves no
+  trace in the brain (no history, no tracker or call-log change, song state restored; `Fate` in `brain_adapter.py`).
+  The brain and the session decide once, under a lock, whether a reply is kept: if the brain finished and kept its
+  reply first, the child's new words are ignored as before. At most `SANTA_RESUME_MAX` (2) times per turn. Santa is
+  silent during this window, so his own voice cannot be mistaken for the child; this is not barge-in, which stays a
+  non-goal. `SANTA_LISTEN_THINKING=0` turns it off.
 - **Silence:** after 45 s without a voice while listening, Santa says "I'm still here. Take your time."; after another
   45 s he says goodbye and hangs up (a `Last call:` line is made). Any voice resets this.
 - **Keep-alive:** between calls the server sends a small warm-up request to the model server whenever the model has not

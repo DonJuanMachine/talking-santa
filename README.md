@@ -145,7 +145,9 @@ What Santa does, and how to change it (set values in `local/santa.env`; see [Cus
   loads it offline: it refuses to start Pocket TTS unless `HF_HUB_OFFLINE=1`, which Santa sets by default. Kokoro is
   an alternative voice that needs two extra files; see [Kokoro](#kokoro-optional).
 - **Listening:** `SANTA_EOS_MS` (end-of-speech wait, default 1200), `SANTA_EOS_EXTEND=0` (turn off the one-time
-  extension to 1800 ms for short turns), `SANTA_STT_MODEL` (default `mlx-community/whisper-small.en-mlx`).
+  extension to 1400 ms for short turns), `SANTA_STT_MODEL` (default `mlx-community/whisper-small.en-mlx`). Until Santa
+  makes his first sound, a child who goes on talking is still heard and Santa answers the whole sentence
+  (`SANTA_LISTEN_THINKING=0` turns this off), so a shorter end-of-speech wait no longer loses the rest of a sentence.
 - **Conversation arc** (asks each child's Christmas wish, then offers to say goodbye or to tell about the North Pole):
   off by default (`SANTA_ARC=0`); `SANTA_ARC=1` turns it on (experimental).
 - **Gift question** (on by default): one Christmas-wish question, if gifts have not come up. With the conversation

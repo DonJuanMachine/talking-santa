@@ -57,7 +57,7 @@ class Settings:
     # end of speech (section 4.3)
     eos_ms: float = _f("SANTA_EOS_MS", 1200)     # fixed wait after the last voiced frame
     eos_extend: bool = _b("SANTA_EOS_EXTEND", True)
-    eos_extend_ms: float = _f("SANTA_EOS_EXTEND_MS", 1800)
+    eos_extend_ms: float = _f("SANTA_EOS_EXTEND_MS", 1400)
     eos_short_speech_ms: float = _f("SANTA_EOS_SHORT_MS", 1500)   # extend once when the turn has less speech than this
     min_speech_ms: float = _f("SANTA_MIN_SPEECH_MS", 250)          # shorter clips are dropped, never transcribed
     max_utterance_s: float = _f("SANTA_MAX_UTTERANCE_S", 20)
@@ -66,6 +66,12 @@ class Settings:
     echo_guard_ms: float = 300                    # mic stays closed this long after playback_ended
     vad_on: float = 0.5                           # Silero probability that starts speech
     vad_off: float = 0.35                         # ...and that keeps it going (hysteresis)
+    # Listen while thinking: until Santa makes his first sound in a turn, a child who goes on talking (min_speech_ms
+    # of speech) is still heard. The reply being prepared is dropped and the turn is answered with everything the child
+    # said. Santa is silent then, so his own voice cannot be mistaken for the child. At most resume_max times per turn
+    # (a television or a chatty room cannot hold Santa's answer back for ever). SANTA_LISTEN_THINKING=0 turns it off.
+    listen_while_thinking: bool = _b("SANTA_LISTEN_THINKING", True)
+    resume_max: int = int(_f("SANTA_RESUME_MAX", 2))
 
     # STT (section 4.4)
     stt_repo: str = os.getenv("SANTA_STT_MODEL", "mlx-community/whisper-small.en-mlx")

@@ -125,6 +125,10 @@ class Santa:
         # The call page sets this for each turn: True once Hang up cut the reply off, so the child did not hear it all.
         # Such a turn does not use up the hello or likes note and does not count toward the call log.
         self.cancelled: Callable[[], bool] = lambda: False
+        # The call page sets this for each turn: True once the child went on talking before Santa said anything, so the
+        # turn is answered again with the child's whole sentence. Such a turn leaves no trace (_end_turn).
+        self.discarded: Callable[[], bool] = lambda: False
+        self._undo: tuple = (None, 0)       # (song offer, songs sung) before the current turn, for a discarded turn
         # Time of day on every turn, from this Mac's clock (SANTA_TIME_NOTE=0 turns it off). Tests replace clock.
         self.time_note_on = os.getenv("SANTA_TIME_NOTE", "1").strip() != "0"
         self.clock = datetime.now
@@ -387,6 +391,7 @@ class Santa:
         # Build everything that can raise BEFORE touching history, so history keeps strict user/assistant alternation.
         messages, label, _redacted = self.build_messages(speaker, text)
         start = self._window_start()
+        self._undo = (self._song_offer, len(self._sung))
         self._turn_guide = None
         self._turn_led = True        # a song turn: the child asked for it (reset below for a model turn)
         self._turn_fact = None
@@ -511,7 +516,14 @@ class Santa:
     def _end_turn(self, speaker, text, label, start, answer, spoken) -> None:
         """History, the per-child trackers and the log, after every turn (model reply or song).
         History and log get `answer`, everything the child heard (with a P1-2 FALLBACK tail); the arc and gift trackers
-        get only the model's spoken sentences (the tail's question is not Santa asking about the wish)."""
+        get only the model's spoken sentences (the tail's question is not Santa asking about the wish).
+        A discarded turn (the child went on talking before Santa said anything) changes nothing: the same words come
+        back as part of the next turn."""
+        if self.discarded():
+            self._turn_guide = None
+            self._song_offer, n = self._undo
+            del self._sung[n:]
+            return
         self.history += [{"role": "user", "content": label}, {"role": "assistant", "content": answer}]
         self._start = start
         content = " ".join(spoken)

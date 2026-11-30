@@ -28,6 +28,7 @@ class Utterance:
     eos_wait_ms: float    # the wait that ended the turn
     extended: bool        # the extend-once rule fired in this turn
     forced: bool = False  # max_utterance_s reached
+    resumed: int = 0      # parts joined because the child went on talking while Santa was thinking (session.py)
 
 
 @dataclass
